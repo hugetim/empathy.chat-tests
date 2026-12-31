@@ -24,7 +24,6 @@ class TestExchangeGateway(unittest.TestCase):
     self.request_records_saved = []
     self.exchange_records_saved = []
     self.are_request_rows_to_delete = False
-    self.are_ep_rows_to_delete = False
     self.test_start_dt = sm.now()
     self._email_send = n.email_send
     n.email_send = Mock()
@@ -91,11 +90,11 @@ class TestExchangeGateway(unittest.TestCase):
       match_dicts2 = ei.upcoming_match_dicts(USER2)
       match_dictsA = ei.upcoming_match_dicts(ADMIN)
       timer.check("grab match_dicts")
-      self.assertEqual(len(match_dicts2[0]), 5)
+      self.assertEqual(len(match_dicts2[0]), 6)
       self.assertEqual(len(match_dicts2), 1)
       self.assertEqual(len(match_dicts2), len(match_dictsA))
       for key in match_dicts2[0]:
-        if key != 'other_user_ids':
+        if key not in ['other_user_ids', 'user_names']:
           self.assertEqual(match_dicts2[0][key], match_dictsA[0][key])
 
   def test_add_request_no_exchange(self):
@@ -119,7 +118,6 @@ class TestExchangeGateway(unittest.TestCase):
 
   def test_add_triad_request_exchange_save(self):
     self.are_request_rows_to_delete = True
-    self.are_ep_rows_to_delete = True
     with TimerLogger("  test", format="{name}: {elapsed:6.3f} s | {msg}") as timer:
       prop1 = rt.prop_u2_3to10_in1hr
       prop2 = rt.prop_uA_2to3_in1hr
@@ -141,18 +139,16 @@ class TestExchangeGateway(unittest.TestCase):
       match_dictsA = ei.upcoming_match_dicts(ADMIN)
       match_dicts3 = ei.upcoming_match_dicts(USER3)
       timer.check("grab match_dicts")
-      self.assertEqual(len(match_dicts2[0]), 5)
+      self.assertEqual(len(match_dicts2[0]), 6)
       self.assertEqual(len(match_dicts2), 1)
       self.assertEqual(len(match_dicts2), len(match_dictsA))
       self.assertEqual(len(match_dicts2), len(match_dicts3))
       for key in match_dicts2[0]:
-        if key != 'other_user_ids':
+        if key not in ['other_user_ids', 'user_names']:
           self.assertEqual(match_dicts2[0][key], match_dictsA[0][key])
 
-  @unittest.expectedFailure
   def test_add_2or3_request_exchange_save(self):
     self.are_request_rows_to_delete = True
-    self.are_ep_rows_to_delete = True
     with TimerLogger("  test", format="{name}: {elapsed:6.3f} s | {msg}") as timer:
       prop1 = deepcopy(rt.prop_u2_3to10_in1hr)
       prop1.min_size = 2
@@ -177,12 +173,12 @@ class TestExchangeGateway(unittest.TestCase):
       match_dictsA = ei.upcoming_match_dicts(ADMIN)
       match_dicts3 = ei.upcoming_match_dicts(USER3)
       timer.check("grab match_dicts")
-      self.assertEqual(len(match_dicts2[0]), 5)
+      self.assertEqual(len(match_dicts2[0]), 6)
       self.assertEqual(len(match_dicts2), 1)
       self.assertEqual(len(match_dicts2), len(match_dictsA))
       self.assertEqual(len(match_dicts2), len(match_dicts3))
       for key in match_dicts2[0]:
-        if key != 'other_user_ids':
+        if key not in ['other_user_ids', 'user_names']:
           self.assertEqual(match_dicts2[0][key], match_dictsA[0][key])
   
   def tearDown(self):
@@ -192,8 +188,6 @@ class TestExchangeGateway(unittest.TestCase):
     ei.ping = self._ping
     if self.are_request_rows_to_delete:
       rows_created = app_tables.requests.search(rg.requests_fetch, create_dt=q.greater_than_or_equal_to(self.test_start_dt))
-    if self.are_ep_rows_to_delete:
-      ep_rows_created = app_tables.exchange_prospects.search(q.fetch_only(), create_dt=q.greater_than_or_equal_to(self.test_start_dt))
     with tables.batch_delete:
       for row in [rr._row for rr in self.request_records_saved]:
         row.delete()
@@ -205,7 +199,4 @@ class TestExchangeGateway(unittest.TestCase):
         row.delete()
       if self.are_request_rows_to_delete:
         for row in rows_created:
-          row.delete()
-      if self.are_ep_rows_to_delete:
-        for row in ep_rows_created:
           row.delete()

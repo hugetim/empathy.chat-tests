@@ -180,7 +180,7 @@ class TestRequestGateway(unittest.TestCase):
     self.are_rows_to_delete = True
     or_group_id0 = add_request(USER3, rt.prop_u3_3to10_in1hr)
     or_group_id1 = add_request(ADMIN, rt.prop_uA_2to2_in1hr)
-    visible_requests = ri.current_visible_requests(USER2, list(rg.current_requests(records=True)))
+    visible_requests = [ep[0] for ep in ri.joinable_groups(USER2, list(rg.current_requests(records=True)))]
     self.assertEqual(len(visible_requests), 1)
     self.assertEqual(visible_requests[0].or_group_id, or_group_id1)
 
@@ -190,7 +190,7 @@ class TestRequestGateway(unittest.TestCase):
     request = next(rs.prop_to_requests(rt.prop_uA_2to2_in1hr, with_users=[rt.u2.user_id]))
     request_record = rg.RequestRecord(request)
     request_record.save()
-    visible_requests = ri.current_visible_requests(USER2, list(rg.current_requests(records=True)))
+    visible_requests = [ep[0] for ep in ri.joinable_groups(USER2, list(rg.current_requests(records=True)))]
     self.assertEqual(len(visible_requests), 1)
     self.assertEqual(visible_requests[0].or_group_id, request.or_group_id)
 
@@ -200,7 +200,7 @@ class TestRequestGateway(unittest.TestCase):
     request = next(rs.prop_to_requests(rt.prop_uA_2to2_in1hr, with_users=[rt.u3.user_id]))
     request_record = rg.RequestRecord(request)
     request_record.save()
-    visible_requests = ri.current_visible_requests(USER2, list(rg.current_requests(records=True)))
+    visible_requests = [ep[0] for ep in ri.joinable_groups(USER2, list(rg.current_requests(records=True)))]
     self.assertFalse(visible_requests)
   
   def tearDown(self):
@@ -221,6 +221,6 @@ class TestExchangeProspectMisc(unittest.TestCase):
   def test_exchange_prospects_to_props(self):
     new_requests = tuple(rs.prop_to_requests(rt.prop_u2_2to3_in1hr_in2hr, with_users=[rt.admin_id]))
     o_requests = tuple(rs.prop_to_requests(rt.prop_uA_2to2_in1hr, with_users=[rt.user2_id]))
-    ep = rs.ExchangeProspect({new_requests[0], o_requests[0]}, temp=True)
+    ep = rs.ExchangeProspect({new_requests[0], o_requests[0]})
     props = list(ri.eps_to_props([ep], USER2))
     self.assertEqual(props[0].user, rt.user2_id)
