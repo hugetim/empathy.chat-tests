@@ -1,6 +1,6 @@
-import auto_batch.users as users
-import auto_batch.tables as tables
-from auto_batch.tables import app_tables
+import anvil.users as users
+import anvil.tables as tables
+from anvil.tables import app_tables
 import anvil.server
 import anvil.secrets as secrets
 from empathy_chat import server_misc as sm
