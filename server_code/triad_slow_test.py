@@ -9,6 +9,7 @@ from .misc_server_test import ADMIN, USER2, USER3
 from . import request_slow_test as rst
 from empathy_chat import request_interactor as ri
 from empathy_chat import request_gateway as rg
+from empathy_chat import requests as rs
 from empathy_chat import exchange_gateway as eg
 from empathy_chat import exchange_interactor as ei
 from empathy_chat import matching
@@ -126,13 +127,23 @@ class SchedulingTest(ScenarioTest):
     self.request(ADMIN, TRIAD)
     self.accept(USER2)
     self.assert_not_scheduled(ADMIN, USER2)
-    self.assertEqual(self.notices, [(ADMIN, "request update")])
+    self.assertEqual(self.notices, [])
     for user in (ADMIN, USER2, USER3):
       self.assert_seen(user, (ADMIN, [USER2]))
     self.accept(USER3)
     self.assert_scheduled(ADMIN, USER2, USER3)
     for user in (ADMIN, USER2, USER3):
       self.assert_seen(user)
+
+  def test_only_others_hear_of_an_acceptance(self):
+    [fourth] = self.add_users("Fourth")
+    self.request(ADMIN, TRIAD)
+    self.accept(USER2, only_with=[ADMIN, fourth])
+    [acceptance] = rg.requests_by_user(USER2)
+    with patch.object(n, 'notify_requests') as notify_requests, patch.object(ri, 'all_eligible_users', return_value={ADMIN, fourth}):
+      ri.notify_edit_bg(USER2, rs.Requests([acceptance]), rs.Requests([]))
+    [call] = notify_requests.call_args_list
+    self.assertEqual(call.args[:2], (fourth, USER2))
 
   def test_third_joins_scheduled_pair(self):
     self.request(ADMIN, PAIR_OR_TRIAD)
@@ -176,7 +187,7 @@ class SchedulingTest(ScenarioTest):
     self.request(ADMIN, TRIAD)
     self.accept(USER2)
     self.cancel(ADMIN)
-    self.assertIn((USER2, "request no longer available"), self.notices)
+    self.assertEqual(self.notices, [])
     for user in (ADMIN, USER2, USER3):
       self.assert_seen(user, (USER2, []))
 
@@ -189,7 +200,7 @@ class SchedulingTest(ScenarioTest):
     self.accept(USER3)
     self.accept(fourth)
     self.assert_scheduled(ADMIN, USER3, fourth)
-    self.assertIn((USER2, "request no longer available"), self.notices)
+    self.assertEqual(self.notices, [])
     self.assert_seen(USER2, (USER2, []))
     self.assert_seen(fifth, (USER2, []))
 
@@ -228,7 +239,7 @@ class SchedulingTest(ScenarioTest):
     row['prop_time'].expire_date += datetime.timedelta(hours=2)
     rst.edit_request(ADMIN, row['prop'])
     self.assert_seen(USER2, (ADMIN, []), (USER2, []))
-    self.assertIn((USER2, "request no longer available"), self.notices)
+    self.assertEqual(self.notices, [])
 
 
 class LeavingUpcomingTest(ScenarioTest):
