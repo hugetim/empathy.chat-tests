@@ -184,9 +184,10 @@ class TestPotentialMatches(unittest.TestCase):
     o_requests = tuple(rs.prop_to_requests(prop_uA_2to2_in1hr))
     self.assertFalse(exchange_to_save(new_requests, o_requests))
 
-    new_requests = tuple(rs.prop_to_requests(prop_u2_2to3_in1hr_in2hr, with_users=[user3_id]))
-    o_requests = tuple(rs.prop_to_requests(prop_uA_2to2_in1hr))
-    self.assertFalse(exchange_to_save(new_requests, o_requests))
+  def test_having_accepted_someone_else_does_not_prevent_match(self):
+    new_requests = tuple(rs.prop_to_requests(prop_u2_2to3_in1hr_in2hr))
+    o_requests = tuple(rs.prop_to_requests(prop_uA_2to3_in1hr, with_users=[user3_id]))
+    self.assertTrue(exchange_to_save(new_requests, o_requests))
   
   def test_new_later_requests_match(self):
     new_requests = tuple(rs.prop_to_requests(prop_u2_2to3_in1hr_in2hr, with_users=[admin_id]))

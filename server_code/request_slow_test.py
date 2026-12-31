@@ -194,14 +194,14 @@ class TestRequestGateway(unittest.TestCase):
     self.assertEqual(len(visible_requests), 1)
     self.assertEqual(visible_requests[0].or_group_id, request.or_group_id)
 
-  def test_not_visible_request_with(self):
+  def test_visible_request_with_someone_else(self):
     self.are_rows_to_delete = True
     or_group_id0 = add_request(USER3, rt.prop_u3_3to10_in1hr)
     request = next(rs.prop_to_requests(rt.prop_uA_2to2_in1hr, with_users=[rt.u3.user_id]))
     request_record = rg.RequestRecord(request)
     request_record.save()
     visible_requests = [ep[0] for ep in ri.joinable_groups(USER2, list(rg.current_requests(records=True)))]
-    self.assertFalse(visible_requests)
+    self.assertEqual([r.or_group_id for r in visible_requests], [request.or_group_id])
   
   def tearDown(self):
     n.email_send = self._email_send

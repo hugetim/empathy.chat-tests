@@ -34,10 +34,15 @@ class GroupingTest(unittest.TestCase):
   def test_pair_and_triad_requests_are_not_combined(self):
     self.assertEqual(users_of(matching.open_groups([request("a"), request("b", (2, 2))])), ["a", "b"])
 
-  def test_acceptance_stays_with_what_it_accepted(self):
+  def test_acceptance_does_not_tie_up_what_it_accepted(self):
     requests = [request("a"), request("b", with_users=["a"])]
-    self.assertEqual(users_of(matching.open_groups(requests)), ["ab"])
-    self.assertEqual(users_of(matching.potential_matches([request("c")], requests)), ["abc"])
+    self.assertEqual(users_of(matching.open_groups(requests)), ["a", "ab", "b"])
+    self.assertEqual(users_of(matching.potential_matches([request("c")], requests)), ["abc", "ac", "bc"])
+
+  def test_acceptance_is_kept_with_what_it_accepted_if_possible(self):
+    a, b, c, d = request("a"), request("b", with_users=["a"]), request("c"), request("d")
+    eps = [ExchangeProspect(rs) for rs in ([b, c, d], [a, b, d])]
+    self.assertEqual(matching.selected_exchange(eps), eps[1])
 
   def test_scheduled_exchange_is_joined_as_a_whole(self):
     requests = [request("a", (2, 3)), request("b", (2, 3))]

@@ -52,20 +52,40 @@ class ScenarioTest(unittest.TestCase):
       for row in [*exchange_rows, *(a for p_row in participant_rows for a in p_row['appearances']), *participant_rows, *request_rows, *self.added_users]:
         row.delete()
 
-  def request(self, user, sizes, start_now=False, **kwargs):
-    time = port.ProposalTime(start_now=True) if start_now else port.ProposalTime(start_date=self.start_dt + datetime.timedelta(hours=1), **kwargs)
+  def add_users(self, *first_names):
+    """Add users who, like all the others from then on, are closely connected to everyone"""
+    everyone_close = lambda other_users, user: {u: Relationship(distance=1, min_trust_level=3) for u in other_users}
+    patcher = patch.object(matching, 'relationships', everyone_close)
+    patcher.start()
+    self.addCleanup(patcher.stop)
+    new_users = [
+      app_tables.users.add_row(email=f"{name}@example.com", first_name=name, trust_level=3)
+      for name in first_names
+    ]
+    self.added_users.extend(new_users)
+    return new_users
+
+  def request(self, user, sizes, start_now=False, hours=(1,), **kwargs):
+    times = [port.ProposalTime(start_now=True)] if start_now else [
+      port.ProposalTime(start_date=self.start_dt + datetime.timedelta(hours=n), **kwargs) for n in hours
+    ]
     rst.add_request(user, port.Proposal(
-      user=user.get_id(), min_size=sizes[0], max_size=sizes[1], times=[time],
+      user=user.get_id(), min_size=sizes[0], max_size=sizes[1], times=times,
       eligible_all=True, eligible=0, eligible_users=[], eligible_groups=[], eligible_starred=False,
     ))
 
   def rows(self, user):
     return ri.get_visible_requests_as_port_view_items(user)
 
-  def accept(self, user):
-    """Accept the only request the user can see that they haven't already"""
-    [row] = [row for row in self.rows(user) if not row['prop'].own and user.get_id() not in row['prop_time'].users_accepting]
-    ri.accept_request(user, row['prop_time'].time_id, row['prop_time'].users_accepting, dict(eligible_all=True))
+  def accept(self, user, hours=None, only_with=None):
+    """Accept the only request the user can see that they haven't already (`hours`: only looking at those starting this much later)"""
+    [row] = [
+      row for row in self.rows(user)
+      if not row['prop'].own and user.get_id() not in row['prop_time'].users_accepting
+      and (hours is None or row['prop_time'].start_date == self.start_dt + datetime.timedelta(hours=hours))
+    ]
+    eligibility = dict(eligible_users=[u.get_id() for u in only_with]) if only_with else dict(eligible_all=True)
+    ri.accept_request(user, row['prop_time'].time_id, row['prop_time'].users_accepting, eligibility)
 
   def cancel(self, user):
     [row] = [row for row in self.rows(user) if row['prop'].own or user.get_id() in row['prop_time'].users_accepting]
@@ -156,9 +176,44 @@ class SchedulingTest(ScenarioTest):
     self.request(ADMIN, TRIAD)
     self.accept(USER2)
     self.cancel(ADMIN)
-    for user in (ADMIN, USER2, USER3):
-      self.assert_seen(user)
     self.assertIn((USER2, "request no longer available"), self.notices)
+    for user in (ADMIN, USER2, USER3):
+      self.assert_seen(user, (USER2, []))
+
+  def test_first_to_accept_cannot_keep_others_out(self):
+    fourth, fifth = self.add_users("Fourth", "Fifth")
+    self.request(ADMIN, TRIAD)
+    self.accept(USER2, only_with=[fifth])
+    self.assert_seen(USER3, (ADMIN, []))
+    self.assert_seen(fifth, (ADMIN, [USER2]))
+    self.accept(USER3)
+    self.accept(fourth)
+    self.assert_scheduled(ADMIN, USER3, fourth)
+    self.assertIn((USER2, "request no longer available"), self.notices)
+    self.assert_seen(USER2, (USER2, []))
+    self.assert_seen(fifth, (USER2, []))
+
+  def test_acceptance_outlasts_the_request_it_accepted(self):
+    c, d, e, f = USER3, *self.add_users("D", "E", "F")
+    self.request(ADMIN, TRIAD, hours=(1, 3))
+    self.accept(USER2, hours=1)
+    self.accept(c, hours=3)
+    self.accept(d, hours=3)
+    self.assert_scheduled(ADMIN, c, d)
+    self.assert_seen(ADMIN, (USER2, []))
+    self.accept(e, hours=1)
+    self.accept(f, hours=1)
+    self.assert_scheduled(USER2, e, f)
+    self.assert_scheduled(ADMIN, c, d)
+    self.assertEqual(list(rg.current_requests()), [])
+
+  def test_other_accepted_times_are_dropped_once_scheduled_together(self):
+    self.request(ADMIN, TRIAD, hours=(1, 3))
+    self.accept(USER2, hours=1)
+    self.accept(USER2, hours=3)
+    self.accept(USER3, hours=3)
+    self.assert_scheduled(ADMIN, USER2, USER3)
+    self.assertEqual(list(rg.current_requests()), [])
 
   def test_cannot_cancel_request_of_another(self):
     self.request(ADMIN, TRIAD)
@@ -172,7 +227,7 @@ class SchedulingTest(ScenarioTest):
     row['prop_time'].start_date += datetime.timedelta(hours=2)
     row['prop_time'].expire_date += datetime.timedelta(hours=2)
     rst.edit_request(ADMIN, row['prop'])
-    self.assert_seen(USER2, (ADMIN, []))
+    self.assert_seen(USER2, (ADMIN, []), (USER2, []))
     self.assertIn((USER2, "request no longer available"), self.notices)
 
 
@@ -203,6 +258,8 @@ class LeavingUpcomingTest(ScenarioTest):
 
   def leave_waiting_pair(self):
     self.cancel(USER2)
+    self.assert_seen(USER2, (USER3, []))
+    self.cancel(USER3)
     self.assertEqual(list(rg.current_requests()), [])
 
   def test_pair_or_triad_continues_as_a_pair(self):
@@ -231,15 +288,12 @@ class LeavingUpcomingTest(ScenarioTest):
     self.assertCountEqual(self.notices, [(ADMIN, "cancelled"), (USER2, "cancelled")])
 
   def test_replaced_by_someone_already_waiting(self):
-    fourth = app_tables.users.add_row(email="fourth@example.com", first_name="Fourth", trust_level=3)
-    self.added_users.append(fourth)
-    everyone_close = lambda other_users, user: {u: Relationship(distance=1, min_trust_level=3) for u in other_users}
-    with patch.object(matching, 'relationships', everyone_close):
-      self.schedule(TRIAD)
-      self.request(fourth, TRIAD)
-      self.assert_not_scheduled(fourth)
-      self.leave_upcoming(USER2)
-      self.assert_scheduled(ADMIN, USER3, fourth)
+    [fourth] = self.add_users("Fourth")
+    self.schedule(TRIAD)
+    self.request(fourth, TRIAD)
+    self.assert_not_scheduled(fourth)
+    self.leave_upcoming(USER2)
+    self.assert_scheduled(ADMIN, USER3, fourth)
     self.assertEqual(self.notices, [])
     self.leave_upcoming(USER3)
 
@@ -297,13 +351,28 @@ class InTheRoomTest(ScenarioTest):
     self.assert_statuses("matched", "matched", None)
     self.assert_scheduled(ADMIN, USER2)
 
-  def test_scheduled_pair_is_closed_to_others_once_someone_enters(self):
+  def test_third_can_join_scheduled_pair_after_someone_enters(self):
     self.request(ADMIN, PAIR_OR_TRIAD)
     self.accept(USER2)
     self.exchange_soon()
     self.join(ADMIN)
-    self.assert_statuses("matched", None, None)
+    self.join(USER2)
+    self.assert_statuses("matched", "matched", None)
+    self.assertEqual(len(ei.update_match_form(ADMIN.get_id())['them']), 1)
+    self.accept(USER3)
+    self.assert_scheduled(ADMIN, USER2, USER3)
+    self.assert_statuses("matched", "matched", None)
+    self.join(USER3)
+    self.assert_statuses("matched", "matched", "matched")
+    self.assertEqual(len(ei.update_match_form(ADMIN.get_id())['them']), 2)
+
+  def test_scheduled_pair_is_closed_to_others_after_its_deadline(self):
+    self.request(ADMIN, PAIR_OR_TRIAD)
+    self.accept(USER2)
+    for row in app_tables.requests.search(create_dt=q.greater_than_or_equal_to(self.start_dt)):
+      row['expire_dt'] = sm.now() - datetime.timedelta(minutes=1)
     self.assert_seen(USER3)
+    self.assert_scheduled(ADMIN, USER2)
 
   def test_leaving_while_gathering(self):
     self.schedule(TRIAD)
@@ -346,5 +415,5 @@ class NowTriadTest(ScenarioTest):
     host_row = app_tables.requests.get(user=ADMIN, current=True)
     host_row['start_dt'] = sm.now() - datetime.timedelta(minutes=2)
     host_row['expire_dt'] = sm.now() - datetime.timedelta(minutes=1)
-    self.assert_seen(USER3)
-    self.assert_statuses(None, None, None)
+    self.assert_seen(USER3, (USER2, []))
+    self.assert_statuses(None, "requesting", None)
