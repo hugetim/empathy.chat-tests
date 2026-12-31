@@ -1,7 +1,7 @@
 import anvil.server
 from anvil import URLMedia
-import auto_batch.tables.query as q
-from auto_batch.tables import app_tables
+import anvil.tables.query as q
+from anvil.tables import app_tables
 
 
 class AssetFiles:

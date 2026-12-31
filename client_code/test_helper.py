@@ -1,5 +1,5 @@
 import anvil.server
-import auto_batch.users as users
+import anvil.users as users
 from empathy_chat import glob
 
 

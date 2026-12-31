@@ -25,7 +25,7 @@ components:
     name: play_chime
     layout_properties: {slot: default, grid_position: 'SYKFSP,QMMGVD'}
     event_bindings: {click: play_chime_click}
-- type: form:WAF7GWYZ3PTOPDNF:MyTimer
+- type: form:E6HFYSK4HHRI7BTC:Utilities.MyTimer
   properties: {minutes: 0, seconds: 1, paused: true, visible: true, enabled: true, align: center}
   name: my_timer_1
   layout_properties: {slot: default}
