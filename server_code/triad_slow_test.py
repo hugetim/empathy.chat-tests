@@ -191,6 +191,15 @@ class SchedulingTest(ScenarioTest):
     for user in (ADMIN, USER2, USER3):
       self.assert_seen(user, (USER2, []))
 
+  def test_cancelling_a_request_notifies_nobody(self):
+    self.request(ADMIN, TRIAD)
+    with patch.object(ri, 'all_eligible_users', return_value={USER2, USER3}):
+      self.cancel(ADMIN)
+    self.assert_seen(USER2)
+    n.email_send.assert_not_called()
+    n.send_sms.assert_not_called()
+    self.assertEqual(self.notices, [])
+
   def test_first_to_accept_cannot_keep_others_out(self):
     fourth, fifth = self.add_users("Fourth", "Fifth")
     self.request(ADMIN, TRIAD)
